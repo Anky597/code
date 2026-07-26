@@ -161,7 +161,9 @@ export default function FileBrowserPanel({
     density: "compact",
     fileTreeSearchMode: "hide-non-matches",
     flattenEmptyDirectories: true,
-    initialExpansion: 1,
+    // An IDE-style file browser starts uncluttered. Users can expand only
+    // the folders they need, even when the workspace has a large manifest.
+    initialExpansion: 0,
     icons: T3_PIERRE_ICONS,
     onSelectionChange: (selectedPaths) => {
       dragMention.handleSelectionChange(selectedPaths);
