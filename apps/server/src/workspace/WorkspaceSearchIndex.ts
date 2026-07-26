@@ -12,8 +12,12 @@ import type {
   ProjectSearchEntriesResult,
 } from "@t3tools/contracts";
 
-const WORKSPACE_INDEX_MAX_ENTRIES = 25_000;
-const WORKSPACE_INDEX_PAGE_SIZE = WORKSPACE_INDEX_MAX_ENTRIES + 2;
+// The Files panel is an IDE workspace browser, not a search-result preview.
+// Ask FileFinder for its entire indexed manifest so every eligible project
+// file can be reached from the tree. The client tree virtualizes rows, which
+// keeps rendering large workspaces practical. Query searches retain their
+// caller-provided limits below.
+const WORKSPACE_INDEX_LIST_PAGE_SIZE = Number.MAX_SAFE_INTEGER;
 const WORKSPACE_INDEX_SCAN_TIMEOUT = "15 seconds";
 const WORKSPACE_INDEX_IDLE_TTL = "15 minutes";
 const WORKSPACE_INDEX_SCAN_POLL_INTERVAL = "50 millis";
@@ -287,15 +291,14 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (cwd: strin
 
   const list: WorkspaceSearchIndex["Service"]["list"] = Effect.fn("WorkspaceSearchIndex.list")(
     function* () {
-      const result = yield* runMixedSearch("", WORKSPACE_INDEX_PAGE_SIZE);
-      const mapped = mapMixedSearchResult(result, WORKSPACE_INDEX_MAX_ENTRIES);
+      const result = yield* runMixedSearch("", WORKSPACE_INDEX_LIST_PAGE_SIZE);
+      const mapped = mapMixedSearchResult(result, WORKSPACE_INDEX_LIST_PAGE_SIZE);
       const sortedEntries = withDirectoryAncestors(mapped.entries).toSorted((left, right) =>
         left.path.localeCompare(right.path),
       );
-      const entries = sortedEntries.slice(0, WORKSPACE_INDEX_MAX_ENTRIES);
       return {
-        entries,
-        truncated: mapped.truncated || entries.length < sortedEntries.length,
+        entries: sortedEntries,
+        truncated: mapped.truncated,
       };
     },
   );

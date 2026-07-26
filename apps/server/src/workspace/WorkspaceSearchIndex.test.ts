@@ -157,3 +157,40 @@ it.effect("keeps returned search diagnostics out of the cause chain", () =>
     }),
   ),
 );
+
+it.effect("lists the full workspace manifest instead of applying a browser-entry cap", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const mixedSearch = vi.fn(() => ({
+        ok: true,
+        value: {
+          items: [
+            { type: "directory", item: { relativePath: "" } },
+            { type: "file", item: { relativePath: "src/first.ts" } },
+            { type: "file", item: { relativePath: "src/last.ts" } },
+          ],
+          totalMatched: 3,
+        },
+      }));
+      const finder = {
+        destroy: vi.fn(),
+        isScanning: vi.fn(() => false),
+        mixedSearch,
+      } as unknown as FileFinder;
+      vi.spyOn(FileFinder, "create").mockReturnValueOnce({ ok: true, value: finder });
+
+      const searchIndex = yield* WorkspaceSearchIndex.make("/workspace/project");
+      const result = yield* searchIndex.list();
+
+      expect(result).toEqual({
+        entries: [
+          { path: "src", kind: "directory" },
+          { path: "src/first.ts", kind: "file" },
+          { path: "src/last.ts", kind: "file" },
+        ],
+        truncated: false,
+      });
+      expect(mixedSearch.mock.calls[0]).toEqual(["", { pageSize: Number.MAX_SAFE_INTEGER }]);
+    }),
+  ),
+);
