@@ -1651,6 +1651,18 @@ describe("ProviderCommandReactor", () => {
 
     const readModel = await harness.readModel();
     const thread = readModel.threads.find((entry) => entry.id === ThreadId.make("thread-1"));
+    expect(thread?.activities).toContainEqual(
+      expect.objectContaining({
+        kind: "provider.context-handoff",
+        summary: "Context shared with Claude",
+        payload: expect.objectContaining({
+          sourceProvider: "codex",
+          targetProvider: "claudeAgent",
+          messageCount: 1,
+          attachmentsTransferred: false,
+        }),
+      }),
+    );
     expect(thread?.session?.threadId).toBe("thread-1");
     expect(thread?.session?.providerName).toBe("claudeAgent");
     expect(thread?.session?.runtimeMode).toBe("approval-required");
