@@ -6,7 +6,7 @@ import type { GitStatusEntry } from "@pierre/trees";
 import type { EnvironmentId, ProjectEntry } from "@t3tools/contracts";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
-import { RefreshCw, Search } from "lucide-react";
+import { FileDiff, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 
 import { toastManager } from "~/components/ui/toast";
@@ -27,6 +27,7 @@ interface FileBrowserPanelProps {
   cwd: string;
   projectName: string;
   onOpenFile: (relativePath: string) => void;
+  onOpenWorkingTreeDiff: () => void;
 }
 
 const TREE_UNSAFE_CSS = `
@@ -67,6 +68,7 @@ export default function FileBrowserPanel({
   cwd,
   projectName,
   onOpenFile,
+  onOpenWorkingTreeDiff,
 }: FileBrowserPanelProps) {
   const { resolvedTheme } = useTheme();
   const composerRef = useComposerHandleContext();
@@ -75,6 +77,7 @@ export default function FileBrowserPanel({
     vcsEnvironment.status({ environmentId, input: { cwd } }),
   );
   const entries = entriesQuery.data?.entries ?? [];
+  const changedFiles = gitStatusQuery.data?.workingTree.files ?? [];
   // The tree owns Git decorations, including ancestor-folder indicators. The
   // server's status stream is the source of truth and updates independently
   // from the filesystem manifest.
@@ -293,15 +296,59 @@ export default function FileBrowserPanel({
       {entriesQuery.error && entriesQuery.data === null ? (
         <div className="p-4 text-xs leading-relaxed text-destructive">{entriesQuery.error}</div>
       ) : (
-        <FileTree
-          model={model}
-          aria-label={`${projectName} files`}
-          className="min-h-0 flex-1 overflow-hidden"
-          style={{
-            colorScheme: resolvedTheme,
-            ["--trees-fg-override" as string]: "var(--foreground)",
-          }}
-        />
+        <>
+          {changedFiles.length > 0 ? (
+            <div className="shrink-0 border-b border-border/60 px-2 py-2">
+              <div className="flex items-center justify-between px-1 text-[11px] font-medium text-muted-foreground">
+                <span>Changes · {changedFiles.length}</span>
+                <button
+                  type="button"
+                  className="rounded p-1 hover:bg-accent hover:text-foreground"
+                  aria-label="Open working tree diff"
+                  onClick={onOpenWorkingTreeDiff}
+                >
+                  <FileDiff className="size-3.5" />
+                </button>
+              </div>
+              <div className="mt-1 max-h-32 overflow-y-auto">
+                {changedFiles.map((file) => (
+                  <button
+                    key={file.path}
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-accent"
+                    onClick={() => onOpenFile(file.path)}
+                    title={file.path}
+                  >
+                    <span className="w-3 shrink-0 text-center font-mono text-[10px] text-amber-600 dark:text-amber-300">
+                      {file.kind === "added" || file.kind === "untracked"
+                        ? "A"
+                        : file.kind === "deleted"
+                          ? "D"
+                          : file.kind === "renamed"
+                            ? "R"
+                            : "M"}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{file.path}</span>
+                    {file.insertions + file.deletions > 0 ? (
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
+                        +{file.insertions} −{file.deletions}
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <FileTree
+            model={model}
+            aria-label={`${projectName} files`}
+            className="min-h-0 flex-1 overflow-hidden"
+            style={{
+              colorScheme: resolvedTheme,
+              ["--trees-fg-override" as string]: "var(--foreground)",
+            }}
+          />
+        </>
       )}
     </div>
   );

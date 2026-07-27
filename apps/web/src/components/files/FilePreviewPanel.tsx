@@ -75,6 +75,7 @@ interface FilePreviewPanelProps {
   revealLine: number | null;
   revealRequestId: number;
   onOpenFile: (relativePath: string) => void;
+  onOpenWorkingTreeDiff: () => void;
   onPendingChange: (relativePath: string, pending: boolean) => void;
 }
 
@@ -657,6 +658,7 @@ export default function FilePreviewPanel({
   revealLine,
   revealRequestId,
   onOpenFile,
+  onOpenWorkingTreeDiff,
   onPendingChange,
 }: FilePreviewPanelProps) {
   const { resolvedTheme } = useTheme();
@@ -942,6 +944,7 @@ export default function FilePreviewPanel({
               cwd={cwd}
               projectName={projectName}
               onOpenFile={onOpenFile}
+              onOpenWorkingTreeDiff={onOpenWorkingTreeDiff}
             />
           </aside>
         ) : null}

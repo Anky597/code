@@ -5573,6 +5573,7 @@ function ChatViewContent(props: ChatViewProps) {
           revealLine={activeFileSurface?.revealLine ?? null}
           revealRequestId={activeFileSurface?.revealRequestId ?? 0}
           onOpenFile={openFileSurface}
+          onOpenWorkingTreeDiff={onToggleDiff}
           onPendingChange={handleFilePendingChange}
         />
       </Suspense>
