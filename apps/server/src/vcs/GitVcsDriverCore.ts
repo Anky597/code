@@ -161,6 +161,21 @@ function parsePorcelainPath(line: string): string | null {
   return filePath.length > 0 ? filePath : null;
 }
 
+function parsePorcelainStatus(
+  line: string,
+): "added" | "deleted" | "modified" | "renamed" | "untracked" | "conflicted" | null {
+  if (line.startsWith("? ")) return "untracked";
+  if (line.startsWith("u ")) return "conflicted";
+  if (!(line.startsWith("1 ") || line.startsWith("2 "))) return null;
+
+  const xy = line.slice(2).split(" ", 1)[0] ?? "";
+  if (xy.includes("U")) return "conflicted";
+  if (xy.includes("D")) return "deleted";
+  if (xy.includes("R")) return "renamed";
+  if (xy.includes("A") || xy.includes("C")) return "added";
+  return "modified";
+}
+
 function parseBranchLine(line: string): { name: string; current: boolean } | null {
   const trimmed = line.trim();
   if (trimmed.length === 0) return null;
@@ -1379,6 +1394,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     let aheadOfDefaultCount = 0;
     let hasWorkingTreeChanges = false;
     const changedFilesWithoutNumstat = new Set<string>();
+    const changedFileKinds = new Map<
+      string,
+      "added" | "deleted" | "modified" | "renamed" | "untracked" | "conflicted"
+    >();
 
     for (const line of statusStdout.split(/\r?\n/g)) {
       if (line.startsWith("# branch.head ")) {
@@ -1402,6 +1421,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         hasWorkingTreeChanges = true;
         const pathValue = parsePorcelainPath(line);
         if (pathValue) changedFilesWithoutNumstat.add(pathValue);
+        const kind = parsePorcelainStatus(line);
+        if (pathValue && kind) changedFileKinds.set(pathValue, kind);
       }
     }
 
@@ -1438,17 +1459,32 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
 
     let insertions = 0;
     let deletions = 0;
-    const files = Array.from(fileStatMap.entries())
+    const files: Array<{
+      path: string;
+      insertions: number;
+      deletions: number;
+      kind: "added" | "deleted" | "modified" | "renamed" | "untracked" | "conflicted";
+    }> = Array.from(fileStatMap.entries())
       .map(([filePath, stat]) => {
         insertions += stat.insertions;
         deletions += stat.deletions;
-        return { path: filePath, insertions: stat.insertions, deletions: stat.deletions };
+        return {
+          path: filePath,
+          insertions: stat.insertions,
+          deletions: stat.deletions,
+          kind: changedFileKinds.get(filePath) ?? "modified",
+        };
       })
       .toSorted((a, b) => a.path.localeCompare(b.path));
 
     for (const filePath of changedFilesWithoutNumstat) {
       if (fileStatMap.has(filePath)) continue;
-      files.push({ path: filePath, insertions: 0, deletions: 0 });
+      files.push({
+        path: filePath,
+        insertions: 0,
+        deletions: 0,
+        kind: changedFileKinds.get(filePath) ?? "modified",
+      });
     }
     files.sort((a, b) => a.path.localeCompare(b.path));
 

@@ -2,6 +2,7 @@ import type {
   ContextMenuItem as TreeContextMenuItem,
   ContextMenuOpenContext as TreeContextMenuOpenContext,
 } from "@pierre/trees";
+import type { GitStatusEntry } from "@pierre/trees";
 import type { EnvironmentId, ProjectEntry } from "@t3tools/contracts";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
@@ -15,6 +16,8 @@ import { useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
 import { readLocalApi } from "~/localApi";
 import { T3_PIERRE_ICONS } from "~/pierre-icons";
+import { useEnvironmentQuery } from "~/state/query";
+import { vcsEnvironment } from "~/state/vcs";
 
 import { createFileTreeDragMentionController } from "./fileTreeDragMention";
 import { useProjectEntriesQuery } from "./projectFilesQueryState";
@@ -42,6 +45,23 @@ function treePath(entry: ProjectEntry): string {
   return entry.kind === "directory" ? `${entry.path}/` : entry.path;
 }
 
+function toTreeGitStatus(kind: string | undefined): GitStatusEntry["status"] {
+  switch (kind) {
+    case "added":
+      return "added";
+    case "deleted":
+      return "deleted";
+    case "renamed":
+      return "renamed";
+    case "untracked":
+      return "untracked";
+    default:
+      // The tree has no separate conflicted state; modified is intentionally
+      // the most visible neutral fallback until conflict resolution is added.
+      return "modified";
+  }
+}
+
 export default function FileBrowserPanel({
   environmentId,
   cwd,
@@ -51,7 +71,21 @@ export default function FileBrowserPanel({
   const { resolvedTheme } = useTheme();
   const composerRef = useComposerHandleContext();
   const entriesQuery = useProjectEntriesQuery(environmentId, cwd);
+  const gitStatusQuery = useEnvironmentQuery(
+    vcsEnvironment.status({ environmentId, input: { cwd } }),
+  );
   const entries = entriesQuery.data?.entries ?? [];
+  // The tree owns Git decorations, including ancestor-folder indicators. The
+  // server's status stream is the source of truth and updates independently
+  // from the filesystem manifest.
+  const treeGitStatus = useMemo<readonly GitStatusEntry[]>(
+    () =>
+      gitStatusQuery.data?.workingTree.files.map(({ path, kind }) => ({
+        path,
+        status: toTreeGitStatus(kind),
+      })) ?? [],
+    [gitStatusQuery.data?.workingTree.files],
+  );
   const entryKinds = useMemo(
     () => new Map(entries.map((entry) => [entry.path, entry.kind] as const)),
     [entries],
@@ -165,6 +199,7 @@ export default function FileBrowserPanel({
     // the folders they need, even when the workspace has a large manifest.
     initialExpansion: 0,
     icons: T3_PIERRE_ICONS,
+    gitStatus: treeGitStatus,
     onSelectionChange: (selectedPaths) => {
       dragMention.handleSelectionChange(selectedPaths);
       // Starting a drag selects the dragged row; that selection is a side
@@ -188,6 +223,9 @@ export default function FileBrowserPanel({
     previousTreePathsRef.current = treePaths;
     model.resetPaths(treePaths);
   }, [entryKinds, model, treePaths]);
+  useEffect(() => {
+    model.setGitStatus(treeGitStatus);
+  }, [model, treeGitStatus]);
 
   const fileCount = useMemo(
     () => entries.reduce((count, entry) => count + (entry.kind === "file" ? 1 : 0), 0),
