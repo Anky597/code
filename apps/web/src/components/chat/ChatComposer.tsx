@@ -555,6 +555,7 @@ export interface ChatComposerProps {
   // Mode
   runtimeMode: RuntimeMode;
   interactionMode: ProviderInteractionMode;
+  executionMode: "single-agent" | "team";
 
   // Provider / model
   lockedProvider: ProviderDriverKind | null;
@@ -581,6 +582,7 @@ export interface ChatComposerProps {
 
   // Callbacks
   onSend: (e?: { preventDefault: () => void }) => void;
+  onExecutionModeChange: (mode: "single-agent" | "team") => void;
   onInterrupt: () => void;
   onImplementPlanInNewThread: () => void;
   onRespondToApproval: (
@@ -651,6 +653,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     planSidebarOpen,
     runtimeMode,
     interactionMode,
+    executionMode,
     lockedProvider,
     providerStatuses,
     activeProjectDefaultModelSelection,
@@ -667,6 +670,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerTerminalContextsRef,
     composerElementContextsRef,
     onSend,
+    onExecutionModeChange,
     onInterrupt,
     onImplementPlanInNewThread,
     onRespondToApproval,
@@ -2633,6 +2637,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               )}
             >
               <div className="-m-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={executionMode === "team" ? "secondary" : "ghost"}
+                  className="shrink-0 gap-1.5 px-2 text-xs sm:px-3"
+                  onClick={() =>
+                    onExecutionModeChange(executionMode === "team" ? "single-agent" : "team")
+                  }
+                  aria-pressed={executionMode === "team"}
+                  title="Toggle parent orchestrator team mode"
+                >
+                  <BotIcon className="size-3.5" />
+                  {executionMode === "team" ? "Team" : "Single"}
+                </Button>
                 {noProviderAvailable ? (
                   <Button
                     type="button"

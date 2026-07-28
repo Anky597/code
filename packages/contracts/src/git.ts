@@ -211,6 +211,9 @@ const VcsStatusLocalShape = {
         path: TrimmedNonEmptyStringSchema,
         insertions: NonNegativeInt,
         deletions: NonNegativeInt,
+        kind: Schema.optional(
+          Schema.Literals(["added", "deleted", "modified", "renamed", "untracked", "conflicted"]),
+        ),
       }),
     ),
     insertions: NonNegativeInt,

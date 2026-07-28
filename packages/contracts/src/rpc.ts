@@ -146,6 +146,21 @@ import {
   SourceControlRepositoryLookupInput,
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
+import {
+  TeamApprovePlanInput,
+  TeamCreateWorkflowInput,
+  TeamGetWorkflowInput,
+  TeamMessageRunInput,
+  TeamRespondRunApprovalInput,
+  TeamRespondRunUserInputInput,
+  TeamRetryWorkItemInput,
+  TeamInterruptRunInput,
+  TeamWorkflowControlInput,
+  TeamWorkflow,
+  TeamWorkflowSnapshot,
+  TeamRunDetail,
+  TeamGetRunDetailInput,
+} from "./team.ts";
 
 export const WS_METHODS = {
   // Project registry methods
@@ -181,6 +196,20 @@ export const WS_METHODS = {
 
   // Review methods
   reviewGetDiffPreview: "review.getDiffPreview",
+
+  // Team workflow methods
+  teamGetWorkflow: "team.getWorkflow",
+  teamGetRunDetail: "team.getRunDetail",
+  teamCreateWorkflow: "team.createWorkflow",
+  teamApprovePlan: "team.approvePlan",
+  teamMessageRun: "team.messageRun",
+  teamPauseWorkflow: "team.pauseWorkflow",
+  teamResumeWorkflow: "team.resumeWorkflow",
+  teamCancelWorkflow: "team.cancelWorkflow",
+  teamRespondRunApproval: "team.respondRunApproval",
+  teamRespondRunUserInput: "team.respondRunUserInput",
+  teamRetryWorkItem: "team.retryWorkItem",
+  teamInterruptRun: "team.interruptRun",
 
   // Terminal methods
   terminalOpen: "terminal.open",
@@ -495,6 +524,72 @@ export const WsReviewGetDiffPreviewRpc = Rpc.make(WS_METHODS.reviewGetDiffPrevie
   error: Schema.Union([ReviewDiffPreviewError, EnvironmentAuthorizationError]),
 });
 
+export const WsTeamGetWorkflowRpc = Rpc.make(WS_METHODS.teamGetWorkflow, {
+  payload: TeamGetWorkflowInput,
+  success: Schema.NullOr(TeamWorkflowSnapshot),
+  error: EnvironmentAuthorizationError,
+});
+
+export const WsTeamGetRunDetailRpc = Rpc.make(WS_METHODS.teamGetRunDetail, {
+  payload: TeamGetRunDetailInput,
+  success: Schema.NullOr(TeamRunDetail),
+  error: EnvironmentAuthorizationError,
+});
+
+export const WsTeamCreateWorkflowRpc = Rpc.make(WS_METHODS.teamCreateWorkflow, {
+  payload: TeamCreateWorkflowInput,
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+
+export const WsTeamApprovePlanRpc = Rpc.make(WS_METHODS.teamApprovePlan, {
+  payload: TeamApprovePlanInput,
+  success: TeamWorkflow,
+  error: EnvironmentAuthorizationError,
+});
+
+export const WsTeamMessageRunRpc = Rpc.make(WS_METHODS.teamMessageRun, {
+  payload: TeamMessageRunInput,
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+export const WsTeamRespondRunApprovalRpc = Rpc.make(WS_METHODS.teamRespondRunApproval, {
+  payload: TeamRespondRunApprovalInput,
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+export const WsTeamRespondRunUserInputRpc = Rpc.make(WS_METHODS.teamRespondRunUserInput, {
+  payload: TeamRespondRunUserInputInput,
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+export const WsTeamRetryWorkItemRpc = Rpc.make(WS_METHODS.teamRetryWorkItem, {
+  payload: TeamRetryWorkItemInput,
+  success: TeamWorkflow,
+  error: EnvironmentAuthorizationError,
+});
+
+export const WsTeamPauseWorkflowRpc = Rpc.make(WS_METHODS.teamPauseWorkflow, {
+  payload: TeamWorkflowControlInput,
+  success: TeamWorkflow,
+  error: EnvironmentAuthorizationError,
+});
+export const WsTeamResumeWorkflowRpc = Rpc.make(WS_METHODS.teamResumeWorkflow, {
+  payload: TeamWorkflowControlInput,
+  success: TeamWorkflow,
+  error: EnvironmentAuthorizationError,
+});
+export const WsTeamCancelWorkflowRpc = Rpc.make(WS_METHODS.teamCancelWorkflow, {
+  payload: TeamWorkflowControlInput,
+  success: TeamWorkflow,
+  error: EnvironmentAuthorizationError,
+});
+export const WsTeamInterruptRunRpc = Rpc.make(WS_METHODS.teamInterruptRun, {
+  payload: TeamInterruptRunInput,
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+
 export const WsTerminalOpenRpc = Rpc.make(WS_METHODS.terminalOpen, {
   payload: TerminalOpenInput,
   success: TerminalSessionSnapshot,
@@ -738,6 +833,18 @@ export const WsRpcGroup = RpcGroup.make(
   WsVcsSwitchRefRpc,
   WsVcsInitRpc,
   WsReviewGetDiffPreviewRpc,
+  WsTeamGetWorkflowRpc,
+  WsTeamGetRunDetailRpc,
+  WsTeamCreateWorkflowRpc,
+  WsTeamApprovePlanRpc,
+  WsTeamMessageRunRpc,
+  WsTeamRespondRunApprovalRpc,
+  WsTeamRespondRunUserInputRpc,
+  WsTeamRetryWorkItemRpc,
+  WsTeamPauseWorkflowRpc,
+  WsTeamResumeWorkflowRpc,
+  WsTeamCancelWorkflowRpc,
+  WsTeamInterruptRunRpc,
   WsTerminalOpenRpc,
   WsTerminalAttachRpc,
   WsTerminalWriteRpc,

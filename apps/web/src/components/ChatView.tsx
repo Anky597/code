@@ -138,6 +138,8 @@ import { DiffWorkerPoolProvider } from "./DiffWorkerPoolProvider";
 import { BranchToolbar } from "./BranchToolbar";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
 import PlanSidebar from "./PlanSidebar";
+import { TeamPanel } from "./TeamPanel";
+import { TeamTimelineCard } from "./TeamTimelineCard";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 import {
   AlarmClockIcon,
@@ -272,6 +274,7 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { sanitizeThreadErrorMessage } from "~/rpc/transportError";
 import { RightPanelSheet } from "./RightPanelSheet";
 import { previewEnvironment } from "../state/preview";
+import { teamEnvironment } from "../state/team";
 import { useAtomCommand } from "../state/use-atom-command";
 import { Button } from "./ui/button";
 import {
@@ -1149,6 +1152,7 @@ function ChatViewContent(props: ChatViewProps) {
     reportFailure: false,
   });
   const startThreadTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const createTeamWorkflow = useAtomCommand(teamEnvironment.create, { reportFailure: false });
   const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
@@ -1250,6 +1254,7 @@ function ChatViewContent(props: ChatViewProps) {
     Record<string, LocalThreadErrorEntry>
   >({});
   const [isConnecting, _setIsConnecting] = useState(false);
+  const [executionMode, setExecutionMode] = useState<"single-agent" | "team">("single-agent");
   const [isRevertingCheckpoint, setIsRevertingCheckpoint] = useState(false);
   const [maximizedRightPanelThreadKey, setMaximizedRightPanelThreadKey] = useState<string | null>(
     null,
@@ -3031,6 +3036,10 @@ function ChatViewContent(props: ChatViewProps) {
       useRightPanelStore.getState().close(activeThreadRef);
     }
   }, [activeThreadRef]);
+  const addTeamSurface = useCallback(() => {
+    if (!activeThreadRef) return;
+    useRightPanelStore.getState().open(activeThreadRef, "team");
+  }, [activeThreadRef]);
   const addTerminalSurface = useCallback(() => {
     if (!activeThreadRef || !activeThreadId || !activeProject) return;
     const cwd = gitCwd ?? activeProject.workspaceRoot;
@@ -4769,6 +4778,55 @@ function ChatViewContent(props: ChatViewProps) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        if (executionMode === "team") {
+          const teamId = `team_${randomHex(12)}`;
+          const createdAt = new Date().toISOString();
+          const profile = (role: "lead" | "executor" | "reviewer") => ({
+            id: `agent_${role}_${randomHex(8)}`,
+            name: role === "lead" ? "Lead" : role === "executor" ? "Executor" : "Reviewer",
+            role,
+            modelSelection: ctxSelectedModelSelection,
+            runtimeMode: role === "executor" ? runtimeMode : ("approval-required" as const),
+            interactionMode: role === "lead" ? ("plan" as const) : interactionMode,
+            toolPolicy: role === "executor" ? ("workspace-write" as const) : ("read-only" as const),
+            instructions: "",
+          });
+          const teamResult = await createTeamWorkflow({
+            environmentId,
+            input: {
+              workflow: {
+                id: teamId as never,
+                threadId: threadIdForSend,
+                title: trimmed.slice(0, 96) || "Team workflow",
+                status: "planning",
+                leadProfile: profile("lead"),
+                executorProfile: profile("executor"),
+                reviewerProfile: profile("reviewer"),
+                maxRepairAttempts: 2,
+                createdAt,
+                updatedAt: createdAt,
+                completedAt: null,
+              },
+              plan: {
+                id: `artifact_${randomHex(12)}` as never,
+                workflowId: teamId as never,
+                workItemId: null,
+                runId: null,
+                kind: "user-goal",
+                version: 0,
+                mediaType: "text/markdown",
+                payload: trimmed,
+                createdAt,
+              },
+            },
+          });
+          if (teamResult._tag === "Failure") {
+            setThreadError(
+              threadIdForSend,
+              "The parent turn started, but Team orchestration could not start.",
+            );
+          }
+        }
       }
     }
 
@@ -5554,6 +5612,13 @@ function ChatViewContent(props: ChatViewProps) {
         timestampFormat={timestampFormat}
         mode="embedded"
       />
+    ) : activeRightPanelSurface?.kind === "team" ? (
+      <TeamPanel
+        threadRef={activeThreadRef}
+        modelSelection={activeThread.modelSelection}
+        runtimeMode={activeThread.runtimeMode}
+        interactionMode={activeThread.interactionMode}
+      />
     ) : (activeRightPanelSurface?.kind === "files" || activeRightPanelSurface?.kind === "file") &&
       activeProject &&
       activeWorkspaceRoot ? (
@@ -5573,6 +5638,7 @@ function ChatViewContent(props: ChatViewProps) {
           revealLine={activeFileSurface?.revealLine ?? null}
           revealRequestId={activeFileSurface?.revealRequestId ?? 0}
           onOpenFile={openFileSurface}
+          onOpenWorkingTreeDiff={onToggleDiff}
           onPendingChange={handleFilePendingChange}
         />
       </Suspense>
@@ -5646,6 +5712,9 @@ function ChatViewContent(props: ChatViewProps) {
             </div>
             {/* Messages Wrapper */}
             <div className="relative flex min-h-0 flex-1 flex-col">
+              {activeThreadRef ? (
+                <TeamTimelineCard threadRef={activeThreadRef} onOpen={addTeamSurface} />
+              ) : null}
               {/* Messages — LegendList handles virtualization and scrolling internally */}
               <MessagesTimeline
                 key={activeThread.id}
@@ -5792,6 +5861,7 @@ function ChatViewContent(props: ChatViewProps) {
                             planSidebarOpen={planSidebarOpen}
                             runtimeMode={runtimeMode}
                             interactionMode={interactionMode}
+                            executionMode={executionMode}
                             lockedProvider={lockedProvider}
                             providerStatuses={providerStatuses as ServerProvider[]}
                             activeProjectDefaultModelSelection={
@@ -5809,6 +5879,7 @@ function ChatViewContent(props: ChatViewProps) {
                             composerTerminalContextsRef={composerTerminalContextsRef}
                             composerElementContextsRef={composerElementContextsRef}
                             onSend={onSend}
+                            onExecutionModeChange={setExecutionMode}
                             onInterrupt={onInterrupt}
                             onImplementPlanInNewThread={onImplementPlanInNewThread}
                             onRespondToApproval={onRespondToApproval}
@@ -5971,6 +6042,7 @@ function ChatViewContent(props: ChatViewProps) {
           onAddTerminal={addTerminalSurface}
           onAddDiff={addDiffSurface}
           onAddFiles={addFilesSurface}
+          onAddTeam={addTeamSurface}
           browserAvailable={isPreviewSupportedInRuntime()}
           diffAvailable={isServerThread && isGitRepo}
           filesAvailable={activeProject !== null}
@@ -5998,6 +6070,7 @@ function ChatViewContent(props: ChatViewProps) {
             onAddTerminal={addTerminalSurface}
             onAddDiff={addDiffSurface}
             onAddFiles={addFilesSurface}
+            onAddTeam={addTeamSurface}
             browserAvailable={isPreviewSupportedInRuntime()}
             diffAvailable={isServerThread && isGitRepo}
             filesAvailable={activeProject !== null}
