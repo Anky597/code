@@ -25,11 +25,27 @@ import type * as Stream from "effect/Stream";
 
 export type ProviderSessionModelSwitchMode = "in-session" | "unsupported";
 
+export interface TeamProviderCapabilities {
+  readonly supportsPlanInteraction: boolean;
+  readonly supportsStructuredOutput: boolean;
+  readonly supportsSessionResume: boolean;
+  readonly supportsRunMessaging: boolean;
+  readonly supportsRunInterruption: boolean;
+  readonly supportsToolRestriction: boolean;
+  readonly supportsReadOnlyReview: boolean;
+  readonly supportsUsageReporting: boolean;
+}
+
 export interface ProviderAdapterCapabilities {
   /**
    * Declares whether changing the model on an existing session is supported.
    */
   readonly sessionModelSwitch: ProviderSessionModelSwitchMode;
+  /**
+   * Optional while adapters migrate. The team coordinator uses the common
+   * provider facade and treats omitted values conservatively.
+   */
+  readonly team?: Partial<TeamProviderCapabilities>;
 }
 
 export interface ProviderThreadTurnSnapshot {

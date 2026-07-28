@@ -84,6 +84,10 @@ import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
+import { ProjectionTeamWorkflowRepositoryLive } from "./persistence/Layers/ProjectionTeamWorkflows.ts";
+import { TeamWorkflowServiceLive } from "./team/Layers/TeamWorkflowService.ts";
+import { TeamRunCoordinatorLive } from "./team/Layers/TeamRunCoordinator.ts";
+import { TeamRunCoordinator } from "./team/Services/TeamRunCoordinator.ts";
 import { OrchestrationLayerLive } from "./orchestration/runtimeLayer.ts";
 import {
   clearPersistedServerRuntimeState,
@@ -184,6 +188,23 @@ const ProviderLayerLive = ProviderServiceLive.pipe(
 );
 
 const PersistenceLayerLive = Layer.empty.pipe(Layer.provideMerge(SqlitePersistenceLayerLive));
+
+const TeamWorkflowLayerLive = TeamWorkflowServiceLive.pipe(
+  Layer.provide(ProjectionTeamWorkflowRepositoryLive),
+  Layer.provide(PersistenceLayerLive),
+);
+
+const TeamRunCoordinatorLayerLive = TeamRunCoordinatorLive.pipe(
+  Layer.provide(ProjectionTeamWorkflowRepositoryLive),
+  Layer.provideMerge(ProcessRunner.layer),
+);
+
+const TeamRunCoordinatorStartupLive = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const coordinator = yield* TeamRunCoordinator;
+    yield* coordinator.start();
+  }),
+).pipe(Layer.provide(TeamRunCoordinatorLayerLive));
 
 const VcsDriverRegistryLayerLive = VcsDriverRegistry.layer.pipe(
   Layer.provide(VcsProjectConfig.layer),
@@ -287,7 +308,7 @@ const ProviderRuntimeLayerLive = ProviderSessionReaperLive.pipe(
   Layer.provideMerge(OrchestrationLayerLive),
 );
 
-const RuntimeCoreDependenciesLive = ReactorLayerLive.pipe(
+const RuntimeCoreDependenciesBaseLive = ReactorLayerLive.pipe(
   // Core Services
   Layer.provideMerge(CheckpointingLayerLive),
   Layer.provideMerge(SourceControlProviderRegistryLayerLive),
@@ -332,6 +353,20 @@ const RuntimeCoreDependenciesLive = ReactorLayerLive.pipe(
       CloudManagedEndpointRuntimeLive,
     ),
   ),
+);
+
+// Team runs deliberately share the server's provider and projection services. They
+// are not provider bindings on the parent chat thread: each run owns an isolated
+// native session, while the coordinator observes the same canonical event stream.
+const TeamRuntimeLayerLive = Layer.mergeAll(
+  TeamWorkflowLayerLive,
+  TeamRunCoordinatorLayerLive,
+  TeamRunCoordinatorStartupLive,
+).pipe(Layer.provide(RuntimeCoreDependenciesBaseLive));
+
+const RuntimeCoreDependenciesLive = Layer.mergeAll(
+  RuntimeCoreDependenciesBaseLive,
+  TeamRuntimeLayerLive,
 );
 
 const RuntimeDependenciesLive = RuntimeCoreDependenciesLive.pipe(

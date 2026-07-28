@@ -47,6 +47,9 @@ import Migration0031 from "./Migrations/031_AuthAuthorizationScopes.ts";
 import Migration0032 from "./Migrations/032_AuthPairingProofKeyThumbprint.ts";
 import Migration0033 from "./Migrations/033_ProjectionThreadsSettled.ts";
 import Migration0034 from "./Migrations/034_ProjectionThreadsSnoozed.ts";
+import Migration0035 from "./Migrations/035_TeamOrchestration.ts";
+import Migration0036 from "./Migrations/036_TeamVerificationCommands.ts";
+import Migration0037 from "./Migrations/037_TeamOrchestrationEvents.ts";
 
 /**
  * Migration loader with all migrations defined inline.
@@ -93,6 +96,9 @@ export const migrationEntries = [
   [32, "AuthPairingProofKeyThumbprint", Migration0032],
   [33, "ProjectionThreadsSettled", Migration0033],
   [34, "ProjectionThreadsSnoozed", Migration0034],
+  [35, "TeamOrchestration", Migration0035],
+  [36, "TeamVerificationCommands", Migration0036],
+  [37, "TeamOrchestrationEvents", Migration0037],
 ] as const;
 
 export const makeMigrationLoader = (throughId?: number) =>

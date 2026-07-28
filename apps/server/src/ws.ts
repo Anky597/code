@@ -94,6 +94,8 @@ import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ReviewService from "./review/ReviewService.ts";
+import * as TeamWorkflowService from "./team/Services/TeamWorkflowService.ts";
+import * as TeamRunCoordinator from "./team/Services/TeamRunCoordinator.ts";
 import * as ProjectSetupScriptRunner from "./project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
@@ -332,6 +334,9 @@ const RPC_REQUIRED_SCOPE = new Map<string, AuthEnvironmentScope>([
   [WS_METHODS.vcsSwitchRef, AuthOrchestrationOperateScope],
   [WS_METHODS.vcsInit, AuthOrchestrationOperateScope],
   [WS_METHODS.reviewGetDiffPreview, AuthReviewWriteScope],
+  [WS_METHODS.teamGetWorkflow, AuthOrchestrationReadScope],
+  [WS_METHODS.teamCreateWorkflow, AuthOrchestrationOperateScope],
+  [WS_METHODS.teamApprovePlan, AuthOrchestrationOperateScope],
   [WS_METHODS.terminalOpen, AuthTerminalOperateScope],
   [WS_METHODS.terminalAttach, AuthTerminalOperateScope],
   [WS_METHODS.terminalWrite, AuthTerminalOperateScope],
@@ -413,6 +418,8 @@ const makeWsRpcLayer = (
       const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
       const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
       const review = yield* ReviewService.ReviewService;
+      const teamWorkflow = yield* Effect.serviceOption(TeamWorkflowService.TeamWorkflowService);
+      const teamRunCoordinator = yield* Effect.serviceOption(TeamRunCoordinator.TeamRunCoordinator);
       const vcsProvisioning = yield* VcsProvisioningService.VcsProvisioningService;
       const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
       const terminalManager = yield* TerminalManager.TerminalManager;
@@ -1171,6 +1178,338 @@ const makeWsRpcLayer = (
               ),
             ),
             { "rpc.aggregate": "orchestration" },
+          ),
+        [WS_METHODS.teamGetWorkflow]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamGetWorkflow,
+            Effect.gen(function* () {
+              if (Option.isNone(teamWorkflow)) {
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team workflows are unavailable on this server.",
+                  requiredScope: AuthOrchestrationReadScope,
+                });
+              }
+              return yield* teamWorkflow.value.getSnapshot(input.threadId);
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to load team workflow",
+                    requiredScope: AuthOrchestrationReadScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamCreateWorkflow]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamCreateWorkflow,
+            Effect.gen(function* () {
+              if (Option.isNone(teamWorkflow)) {
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team workflows are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              }
+              yield* teamWorkflow.value.create(input.workflow, input.plan);
+              if (Option.isSome(teamRunCoordinator)) {
+                yield* teamRunCoordinator.value.launchLeadPlanning(
+                  input.workflow.threadId,
+                  typeof input.plan.payload === "string"
+                    ? input.plan.payload
+                    : input.workflow.title,
+                );
+              }
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to create team workflow",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamApprovePlan]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamApprovePlan,
+            Effect.gen(function* () {
+              if (Option.isNone(teamWorkflow)) {
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team workflows are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              }
+              const workflow = yield* teamWorkflow.value.approvePlan(
+                input.threadId,
+                input.workItems,
+              );
+              if (Option.isSome(teamRunCoordinator)) {
+                yield* teamRunCoordinator.value.launchNextExecutor(workflow.threadId);
+              }
+              return workflow;
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to approve team plan",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamMessageRun]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamMessageRun,
+            Effect.gen(function* () {
+              if (Option.isNone(teamRunCoordinator)) {
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team runs are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              }
+              yield* teamRunCoordinator.value.messageRun(
+                input.threadId,
+                input.runId,
+                input.message,
+              );
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to message team run",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamRespondRunApproval]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamRespondRunApproval,
+            Effect.gen(function* () {
+              if (Option.isNone(teamRunCoordinator))
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team runs are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              yield* teamRunCoordinator.value.respondToApproval(
+                input.threadId,
+                input.runId,
+                input.requestId,
+                input.decision,
+              );
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to respond to team approval",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamRespondRunUserInput]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamRespondRunUserInput,
+            Effect.gen(function* () {
+              if (Option.isNone(teamRunCoordinator))
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team runs are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              yield* teamRunCoordinator.value.respondToUserInput(
+                input.threadId,
+                input.runId,
+                input.requestId,
+                input.answers,
+              );
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to respond to team user input",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamRetryWorkItem]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamRetryWorkItem,
+            Effect.gen(function* () {
+              if (Option.isNone(teamWorkflow))
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team workflows are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              const workflow = yield* teamWorkflow.value.retryWorkItem(
+                input.threadId,
+                input.workItemId,
+              );
+              if (Option.isSome(teamRunCoordinator))
+                yield* teamRunCoordinator.value.launchNextExecutor(input.threadId);
+              return workflow;
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to retry team work item",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamPauseWorkflow]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamPauseWorkflow,
+            Effect.gen(function* () {
+              if (Option.isNone(teamWorkflow))
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team workflows are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              const snapshot = yield* teamWorkflow.value.getSnapshot(input.threadId);
+              const pausedWorkflow = yield* teamWorkflow.value.setStatus(input.threadId, "paused");
+              if (snapshot && Option.isSome(teamRunCoordinator)) {
+                const pausedAt = yield* nowIso;
+                yield* Effect.forEach(
+                  snapshot.runs.filter((run) =>
+                    ["starting", "running", "awaiting-provider-input"].includes(run.status),
+                  ),
+                  (run) =>
+                    teamRunCoordinator.value
+                      .interruptRun(input.threadId, run.id)
+                      .pipe(Effect.ignore),
+                  { discard: true },
+                );
+                yield* Effect.forEach(
+                  snapshot.workItems.filter((item) => item.activeRunId !== null),
+                  (item) =>
+                    teamWorkflow.value.transitionWorkItem({
+                      ...item,
+                      status: "ready",
+                      activeRunId: null,
+                      updatedAt: pausedAt,
+                    }),
+                  { discard: true },
+                );
+              }
+              return pausedWorkflow;
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to pause team workflow",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamResumeWorkflow]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamResumeWorkflow,
+            Effect.gen(function* () {
+              if (Option.isNone(teamWorkflow))
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team workflows are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              const workflow = yield* teamWorkflow.value.setStatus(input.threadId, "running");
+              if (Option.isSome(teamRunCoordinator))
+                yield* teamRunCoordinator.value.launchNextExecutor(input.threadId);
+              return workflow;
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to resume team workflow",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamCancelWorkflow]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamCancelWorkflow,
+            Effect.gen(function* () {
+              if (Option.isNone(teamWorkflow))
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team workflows are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              const snapshot = yield* teamWorkflow.value.getSnapshot(input.threadId);
+              const cancelledWorkflow = yield* teamWorkflow.value.setStatus(
+                input.threadId,
+                "cancelled",
+              );
+              if (snapshot) {
+                const cancelledAt = yield* nowIso;
+                yield* Effect.forEach(
+                  snapshot.workItems.filter(
+                    (item) => !["approved", "cancelled", "failed"].includes(item.status),
+                  ),
+                  (item) =>
+                    teamWorkflow.value.transitionWorkItem({
+                      ...item,
+                      status: "cancelled",
+                      activeRunId: null,
+                      updatedAt: cancelledAt,
+                    }),
+                  { discard: true },
+                );
+              }
+              if (snapshot && Option.isSome(teamRunCoordinator)) {
+                yield* Effect.forEach(
+                  snapshot.runs.filter((run) =>
+                    ["starting", "running", "awaiting-provider-input"].includes(run.status),
+                  ),
+                  (run) =>
+                    teamRunCoordinator.value
+                      .interruptRun(input.threadId, run.id)
+                      .pipe(Effect.ignore),
+                  { discard: true },
+                );
+              }
+              return cancelledWorkflow;
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to cancel team workflow",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamInterruptRun]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamInterruptRun,
+            Effect.gen(function* () {
+              if (Option.isNone(teamRunCoordinator))
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team runs are unavailable on this server.",
+                  requiredScope: AuthOrchestrationOperateScope,
+                });
+              yield* teamRunCoordinator.value.interruptRun(input.threadId, input.runId);
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to interrupt team run",
+                    requiredScope: AuthOrchestrationOperateScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
           ),
         [ORCHESTRATION_WS_METHODS.getTurnDiff]: (input) =>
           observeRpcEffect(

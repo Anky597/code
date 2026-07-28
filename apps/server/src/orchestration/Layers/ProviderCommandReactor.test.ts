@@ -1646,8 +1646,11 @@ describe("ProviderCommandReactor", () => {
     expect(harness.sendTurn.mock.calls[1]?.[0]).toMatchObject({
       input: expect.stringContaining("You are taking over an existing Pathfinder conversation"),
     });
-    expect(harness.sendTurn.mock.calls[1]?.[0]?.input).toContain("[user]\nfirst");
-    expect(harness.sendTurn.mock.calls[1]?.[0]?.input).toContain("Current user message:\nsecond");
+    const handoffTurn = harness.sendTurn.mock.calls[1]?.[0] as
+      | { readonly input?: string }
+      | undefined;
+    expect(handoffTurn?.input).toContain("[user]\nfirst");
+    expect(handoffTurn?.input).toContain("Current user message:\nsecond");
 
     const readModel = await harness.readModel();
     const thread = readModel.threads.find((entry) => entry.id === ThreadId.make("thread-1"));

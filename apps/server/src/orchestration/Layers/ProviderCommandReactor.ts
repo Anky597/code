@@ -676,7 +676,7 @@ const make = Effect.gen(function* () {
         threadId: restartedSession.threadId,
         providerSwitchHandoff: shouldStartFreshForProviderSwitch
           ? {
-              sourceProvider: activeSession.provider,
+              sourceProvider: activeSession?.provider ?? currentInfo.driverKind,
               targetProvider: preferredProvider,
             }
           : null,
