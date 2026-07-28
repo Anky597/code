@@ -1,4 +1,11 @@
-import { TeamArtifact, TeamRun, TeamWorkItem, TeamWorkflow, ThreadId } from "@t3tools/contracts";
+import {
+  TeamArtifact,
+  TeamRun,
+  TeamRunTranscriptEntry,
+  TeamWorkItem,
+  TeamWorkflow,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -30,6 +37,12 @@ export interface ProjectionTeamWorkflowRepositoryShape {
   readonly getRunById: (
     runId: TeamRun["id"],
   ) => Effect.Effect<TeamRun | null, ProjectionRepositoryError>;
+  readonly appendRunTranscriptEntry: (
+    entry: TeamRunTranscriptEntry,
+  ) => Effect.Effect<void, ProjectionRepositoryError>;
+  readonly listRunTranscript: (
+    runId: TeamRun["id"],
+  ) => Effect.Effect<ReadonlyArray<TeamRunTranscriptEntry>, ProjectionRepositoryError>;
   readonly listActiveRuns: () => Effect.Effect<ReadonlyArray<TeamRun>, ProjectionRepositoryError>;
   readonly acquireWorkspaceLease: (
     workspaceRoot: string,

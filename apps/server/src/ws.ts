@@ -335,6 +335,7 @@ const RPC_REQUIRED_SCOPE = new Map<string, AuthEnvironmentScope>([
   [WS_METHODS.vcsInit, AuthOrchestrationOperateScope],
   [WS_METHODS.reviewGetDiffPreview, AuthReviewWriteScope],
   [WS_METHODS.teamGetWorkflow, AuthOrchestrationReadScope],
+  [WS_METHODS.teamGetRunDetail, AuthOrchestrationReadScope],
   [WS_METHODS.teamCreateWorkflow, AuthOrchestrationOperateScope],
   [WS_METHODS.teamApprovePlan, AuthOrchestrationOperateScope],
   [WS_METHODS.terminalOpen, AuthTerminalOperateScope],
@@ -1195,6 +1196,33 @@ const makeWsRpcLayer = (
                 () =>
                   new EnvironmentAuthorizationError({
                     message: "Unable to load team workflow",
+                    requiredScope: AuthOrchestrationReadScope,
+                  }),
+              ),
+            ),
+            { "rpc.aggregate": "team" },
+          ),
+        [WS_METHODS.teamGetRunDetail]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.teamGetRunDetail,
+            Effect.gen(function* () {
+              if (Option.isNone(teamWorkflow)) {
+                return yield* new EnvironmentAuthorizationError({
+                  message: "Team workflows are unavailable on this server.",
+                  requiredScope: AuthOrchestrationReadScope,
+                });
+              }
+              const run = yield* teamWorkflow.value.getRunById(input.threadId, input.runId);
+              if (!run) return null;
+              return {
+                run,
+                transcript: yield* teamWorkflow.value.listRunTranscript(input.runId),
+              };
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentAuthorizationError({
+                    message: "Unable to load team run detail",
                     requiredScope: AuthOrchestrationReadScope,
                   }),
               ),

@@ -1,4 +1,4 @@
-import { ThreadId, type ProviderRuntimeEvent } from "@t3tools/contracts";
+import { ThreadId, type ProviderRuntimeEvent, type TeamRun } from "@t3tools/contracts";
 import * as Crypto from "effect/Crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -102,6 +102,31 @@ const make = Effect.gen(function* () {
     );
   const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
   const outputByProviderThread = yield* Ref.make(new Map<string, string>());
+  const appendTranscript = (
+    run: TeamRun,
+    kind:
+      | "user-message"
+      | "assistant-message"
+      | "tool"
+      | "approval"
+      | "question"
+      | "status"
+      | "error",
+    payload: unknown,
+    createdAt: string,
+  ) =>
+    Effect.gen(function* () {
+      const entries = yield* repository.listRunTranscript(run.id);
+      yield* repository.appendRunTranscriptEntry({
+        id: yield* makeId("artifact"),
+        workflowId: run.workflowId,
+        runId: run.id,
+        sequence: entries.length,
+        kind,
+        payload,
+        createdAt: createdAt as never,
+      });
+    });
 
   const launch: TeamRunCoordinatorShape["launch"] = ({ run, cwd, prompt }) =>
     Effect.gen(function* () {
@@ -154,6 +179,12 @@ const make = Effect.gen(function* () {
         modelSelection: run.profile.modelSelection,
         interactionMode: run.profile.interactionMode,
       });
+      yield* appendTranscript(
+        run,
+        "user-message",
+        { source: "orchestrator", text: prompt },
+        startedAt,
+      );
       return running;
     }).pipe(
       Effect.tapError((error) =>
@@ -354,6 +385,12 @@ const make = Effect.gen(function* () {
         modelSelection: run.profile.modelSelection,
         interactionMode: run.profile.interactionMode,
       });
+      yield* appendTranscript(
+        run,
+        "user-message",
+        { source: "user", text: message },
+        yield* nowIso,
+      );
       const artifacts = yield* repository.listArtifacts(run.workflowId);
       yield* repository.appendArtifact({
         id: yield* makeId("artifact"),
@@ -465,6 +502,16 @@ const make = Effect.gen(function* () {
         event.type === "tool.progress" ||
         event.type === "tool.summary"
       ) {
+        yield* appendTranscript(
+          run,
+          "tool",
+          {
+            type: event.type,
+            itemId: event.itemId ?? null,
+            payload: event.payload,
+          },
+          event.createdAt,
+        );
         const artifacts = yield* repository.listArtifacts(run.workflowId);
         yield* repository.appendArtifact({
           id: yield* makeId("artifact"),
@@ -484,6 +531,7 @@ const make = Effect.gen(function* () {
         return;
       }
       if (event.type === "user-input.requested" || event.type === "request.opened") {
+        yield* appendTranscript(run, "question", event.payload, event.createdAt);
         yield* repository.upsertRun({ ...run, status: "awaiting-provider-input" as const });
         const artifacts = yield* repository.listArtifacts(run.workflowId);
         yield* repository.appendArtifact({
@@ -506,6 +554,12 @@ const make = Effect.gen(function* () {
         return;
       }
       if (event.type === "user-input.resolved" || event.type === "request.resolved") {
+        yield* appendTranscript(
+          run,
+          "status",
+          { type: event.type, payload: event.payload },
+          event.createdAt,
+        );
         yield* repository.upsertRun({ ...run, status: "running" as const });
         const artifacts = yield* repository.listArtifacts(run.workflowId);
         yield* repository.appendArtifact({
@@ -529,6 +583,14 @@ const make = Effect.gen(function* () {
       const failure = eventFailure(event);
       const settledStatus = terminalRunStatus(event, failure);
       const output = (yield* Ref.get(outputByProviderThread)).get(event.threadId) ?? "";
+      if (output.trim()) {
+        yield* appendTranscript(
+          run,
+          "assistant-message",
+          { text: output.slice(-24_000) },
+          event.createdAt,
+        );
+      }
       yield* repository.upsertRun({
         ...run,
         status: settledStatus,
@@ -910,6 +972,23 @@ const make = Effect.gen(function* () {
         if (workflow.status === "planning") {
           const plan = parseLeadPlan(output);
           if (!plan || plan.length === 0) {
+            const artifacts = yield* repository.listArtifacts(workflow.id);
+            yield* repository.appendArtifact({
+              id: yield* makeId("artifact"),
+              workflowId: workflow.id,
+              workItemId: null,
+              runId: run.id,
+              kind: "decision",
+              version: artifacts.length,
+              mediaType: "application/json",
+              payload: {
+                type: "team.plan.failed",
+                retryable: true,
+                message: "Lead output did not contain a valid structured plan.",
+                rawOutput: output.slice(-24_000),
+              },
+              createdAt: event.createdAt,
+            });
             yield* repository.upsertWorkflow({
               ...workflow,
               status: "paused",

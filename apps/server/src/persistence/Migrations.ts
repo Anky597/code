@@ -50,6 +50,7 @@ import Migration0034 from "./Migrations/034_ProjectionThreadsSnoozed.ts";
 import Migration0035 from "./Migrations/035_TeamOrchestration.ts";
 import Migration0036 from "./Migrations/036_TeamVerificationCommands.ts";
 import Migration0037 from "./Migrations/037_TeamOrchestrationEvents.ts";
+import Migration0038 from "./Migrations/038_TeamRunTranscript.ts";
 
 /**
  * Migration loader with all migrations defined inline.
@@ -99,6 +100,7 @@ export const migrationEntries = [
   [35, "TeamOrchestration", Migration0035],
   [36, "TeamVerificationCommands", Migration0036],
   [37, "TeamOrchestrationEvents", Migration0037],
+  [38, "TeamRunTranscript", Migration0038],
 ] as const;
 
 export const makeMigrationLoader = (throughId?: number) =>

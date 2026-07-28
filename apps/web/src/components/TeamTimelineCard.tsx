@@ -31,6 +31,16 @@ export function TeamTimelineCard({
     .find((run) =>
       ["queued", "starting", "running", "awaiting-provider-input"].includes(run.status),
     );
+  const latestDecision = snapshot.data.artifacts
+    .toReversed()
+    .find((artifact) => artifact.kind === "decision");
+  const latestPlan = snapshot.data.artifacts
+    .toReversed()
+    .find((artifact) => artifact.kind === "plan" || artifact.kind === "user-goal");
+  const decisionPayload =
+    latestDecision?.payload && typeof latestDecision.payload === "object"
+      ? (latestDecision.payload as { type?: string; message?: string })
+      : null;
 
   return (
     <div className="mx-auto mt-3 flex w-[min(760px,calc(100%-24px))] items-center gap-3 rounded-lg border bg-card px-3 py-2 shadow-sm">
@@ -43,6 +53,15 @@ export function TeamTimelineCard({
           {approved}/{snapshot.data.workItems.length} tasks approved
           {activeRun ? ` · ${activeRun.role} ${activeRun.status.replaceAll("-", " ")}` : ""}
         </p>
+        {decisionPayload?.type === "team.plan.failed" ? (
+          <p className="truncate text-xs text-destructive">
+            Plan needs attention · {decisionPayload.message ?? "Lead plan could not be parsed"}
+          </p>
+        ) : latestPlan && snapshot.data.workflow.status === "planning" ? (
+          <p className="truncate text-xs text-muted-foreground">
+            Lead is planning from this request…
+          </p>
+        ) : null}
       </div>
       <Button size="sm" variant="ghost" onClick={onOpen}>
         Open <ChevronRight className="ml-1 size-3.5" />

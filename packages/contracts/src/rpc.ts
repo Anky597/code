@@ -158,6 +158,8 @@ import {
   TeamWorkflowControlInput,
   TeamWorkflow,
   TeamWorkflowSnapshot,
+  TeamRunDetail,
+  TeamGetRunDetailInput,
 } from "./team.ts";
 
 export const WS_METHODS = {
@@ -197,6 +199,7 @@ export const WS_METHODS = {
 
   // Team workflow methods
   teamGetWorkflow: "team.getWorkflow",
+  teamGetRunDetail: "team.getRunDetail",
   teamCreateWorkflow: "team.createWorkflow",
   teamApprovePlan: "team.approvePlan",
   teamMessageRun: "team.messageRun",
@@ -527,6 +530,12 @@ export const WsTeamGetWorkflowRpc = Rpc.make(WS_METHODS.teamGetWorkflow, {
   error: EnvironmentAuthorizationError,
 });
 
+export const WsTeamGetRunDetailRpc = Rpc.make(WS_METHODS.teamGetRunDetail, {
+  payload: TeamGetRunDetailInput,
+  success: Schema.NullOr(TeamRunDetail),
+  error: EnvironmentAuthorizationError,
+});
+
 export const WsTeamCreateWorkflowRpc = Rpc.make(WS_METHODS.teamCreateWorkflow, {
   payload: TeamCreateWorkflowInput,
   success: Schema.Void,
@@ -825,6 +834,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsVcsInitRpc,
   WsReviewGetDiffPreviewRpc,
   WsTeamGetWorkflowRpc,
+  WsTeamGetRunDetailRpc,
   WsTeamCreateWorkflowRpc,
   WsTeamApprovePlanRpc,
   WsTeamMessageRunRpc,

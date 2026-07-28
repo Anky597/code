@@ -249,6 +249,14 @@ export function TeamPanel({
 
   const snapshot = workflow.data;
   const selectedRun = snapshot.runs.find((run) => run.id === selectedRunId) ?? null;
+  const selectedRunDetail = useEnvironmentQuery(
+    teamEnvironment.runDetail({
+      environmentId: threadRef.environmentId,
+      input: selectedRun
+        ? { threadId: threadRef.threadId, runId: selectedRun.id }
+        : { threadId: threadRef.threadId, runId: "run_missing" as never },
+    }),
+  );
   const pendingRunInteraction = selectedRun
     ? snapshot.artifacts
         .filter((artifact) => artifact.runId === selectedRun.id && artifact.kind === "decision")
@@ -658,6 +666,25 @@ export function TeamPanel({
                     : JSON.stringify(artifact.payload, null, 2)}
                 </pre>
               ))}
+            {selectedRunDetail.data?.transcript.length ? (
+              <div className="space-y-2 rounded-lg border bg-background p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Child transcript
+                </p>
+                {selectedRunDetail.data.transcript.map((entry) => (
+                  <article key={entry.id} className="rounded-md bg-muted/60 p-2 text-xs">
+                    <p className="font-medium capitalize text-foreground">
+                      {entry.kind.replaceAll("-", " ")}
+                    </p>
+                    <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words text-muted-foreground">
+                      {typeof entry.payload === "string"
+                        ? entry.payload
+                        : JSON.stringify(entry.payload, null, 2)}
+                    </pre>
+                  </article>
+                ))}
+              </div>
+            ) : null}
             <Textarea
               value={runMessage}
               onChange={(event) => setRunMessage(event.target.value)}

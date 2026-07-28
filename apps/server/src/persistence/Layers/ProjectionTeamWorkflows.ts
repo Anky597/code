@@ -7,7 +7,7 @@ import {
   ProjectionTeamWorkflowRepository,
   type ProjectionTeamWorkflowRepositoryShape,
 } from "../Services/ProjectionTeamWorkflows.ts";
-import type { TeamRun, TeamWorkItem } from "@t3tools/contracts";
+import type { TeamRun, TeamRunTranscriptEntry, TeamWorkItem } from "@t3tools/contracts";
 
 const parseJson = <A>(value: string): A => JSON.parse(value) as A;
 
@@ -147,6 +147,40 @@ const makeProjectionTeamWorkflowRepository = Effect.gen(function* () {
       Effect.map((rows) => (rows[0] ? decodeRun(rows[0]) : null)),
       Effect.mapError(toPersistenceSqlError("ProjectionTeamWorkflowRepository.getRunById")),
     );
+  const appendRunTranscriptEntry: ProjectionTeamWorkflowRepositoryShape["appendRunTranscriptEntry"] =
+    (entry) =>
+      sql`
+        INSERT INTO projection_team_run_transcript_entries
+          (entry_id, workflow_id, run_id, sequence, kind, payload_json, created_at)
+        VALUES
+          (${entry.id}, ${entry.workflowId}, ${entry.runId}, ${entry.sequence}, ${entry.kind}, ${JSON.stringify(entry.payload)}, ${entry.createdAt})
+        ON CONFLICT(run_id, sequence) DO NOTHING
+      `.pipe(
+        Effect.asVoid,
+        Effect.mapError(
+          toPersistenceSqlError("ProjectionTeamWorkflowRepository.appendRunTranscriptEntry"),
+        ),
+      );
+  const listRunTranscript: ProjectionTeamWorkflowRepositoryShape["listRunTranscript"] = (runId) =>
+    sql<any>`
+      SELECT * FROM projection_team_run_transcript_entries
+      WHERE run_id=${runId} ORDER BY sequence
+    `.pipe(
+      Effect.map((rows) =>
+        rows.map(
+          (row): TeamRunTranscriptEntry => ({
+            id: row.entry_id,
+            workflowId: row.workflow_id,
+            runId: row.run_id,
+            sequence: row.sequence,
+            kind: row.kind,
+            payload: parseJson(row.payload_json),
+            createdAt: row.created_at,
+          }),
+        ),
+      ),
+      Effect.mapError(toPersistenceSqlError("ProjectionTeamWorkflowRepository.listRunTranscript")),
+    );
   const listActiveRuns: ProjectionTeamWorkflowRepositoryShape["listActiveRuns"] = () =>
     sql<any>`SELECT * FROM projection_team_runs WHERE status IN ('queued', 'starting', 'running', 'awaiting-provider-input') ORDER BY run_id`.pipe(
       Effect.map((rows) => rows.map(decodeRun)),
@@ -215,6 +249,8 @@ const makeProjectionTeamWorkflowRepository = Effect.gen(function* () {
     listRuns,
     getRunByProviderSessionThreadId,
     getRunById,
+    appendRunTranscriptEntry,
+    listRunTranscript,
     listActiveRuns,
     acquireWorkspaceLease,
     releaseWorkspaceLease,

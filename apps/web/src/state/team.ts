@@ -13,6 +13,11 @@ export const teamEnvironment = {
     tag: WS_METHODS.teamGetWorkflow,
     staleTimeMs: 2_000,
   }),
+  runDetail: createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+    label: "environment-data:team:run-detail",
+    tag: WS_METHODS.teamGetRunDetail,
+    staleTimeMs: 1_000,
+  }),
   create: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:team:create-workflow",
     tag: WS_METHODS.teamCreateWorkflow,

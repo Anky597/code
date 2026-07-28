@@ -25,6 +25,12 @@ const make = Effect.gen(function* () {
     });
   const create: TeamWorkflowServiceShape["create"] = (workflow, plan) =>
     repository.upsertWorkflow(workflow).pipe(Effect.andThen(repository.appendArtifact(plan)));
+  const getRunById: TeamWorkflowServiceShape["getRunById"] = (threadId, runId) =>
+    repository
+      .getRunById(runId)
+      .pipe(Effect.map((run) => (run?.threadId === threadId ? run : null)));
+  const listRunTranscript: TeamWorkflowServiceShape["listRunTranscript"] = (runId) =>
+    repository.listRunTranscript(runId);
   const approvePlan: TeamWorkflowServiceShape["approvePlan"] = (threadId, workItems) =>
     Effect.gen(function* () {
       const workflow = yield* repository.getWorkflowByThreadId(threadId);
@@ -112,6 +118,8 @@ const make = Effect.gen(function* () {
     });
   return {
     getSnapshot,
+    getRunById,
+    listRunTranscript,
     create,
     approvePlan,
     setStatus,

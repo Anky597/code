@@ -156,8 +156,43 @@ export const TeamWorkflowSnapshot = Schema.Struct({
 });
 export type TeamWorkflowSnapshot = typeof TeamWorkflowSnapshot.Type;
 
+export const TeamRunTranscriptEntryKind = Schema.Literals([
+  "user-message",
+  "assistant-message",
+  "reasoning",
+  "tool",
+  "approval",
+  "question",
+  "status",
+  "error",
+]);
+export type TeamRunTranscriptEntryKind = typeof TeamRunTranscriptEntryKind.Type;
+
+export const TeamRunTranscriptEntry = Schema.Struct({
+  id: ArtifactId,
+  workflowId: TeamId,
+  runId: RunId,
+  sequence: NonNegativeInt,
+  kind: TeamRunTranscriptEntryKind,
+  payload: Schema.Unknown,
+  createdAt: IsoDateTime,
+});
+export type TeamRunTranscriptEntry = typeof TeamRunTranscriptEntry.Type;
+
+export const TeamRunDetail = Schema.Struct({
+  run: TeamRun,
+  transcript: Schema.Array(TeamRunTranscriptEntry),
+});
+export type TeamRunDetail = typeof TeamRunDetail.Type;
+
 export const TeamGetWorkflowInput = Schema.Struct({ threadId: ThreadId });
 export type TeamGetWorkflowInput = typeof TeamGetWorkflowInput.Type;
+
+export const TeamGetRunDetailInput = Schema.Struct({
+  threadId: ThreadId,
+  runId: RunId,
+});
+export type TeamGetRunDetailInput = typeof TeamGetRunDetailInput.Type;
 
 export const TeamCreateWorkflowInput = Schema.Struct({
   workflow: TeamWorkflow,

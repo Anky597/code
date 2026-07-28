@@ -274,6 +274,7 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { sanitizeThreadErrorMessage } from "~/rpc/transportError";
 import { RightPanelSheet } from "./RightPanelSheet";
 import { previewEnvironment } from "../state/preview";
+import { teamEnvironment } from "../state/team";
 import { useAtomCommand } from "../state/use-atom-command";
 import { Button } from "./ui/button";
 import {
@@ -1151,6 +1152,7 @@ function ChatViewContent(props: ChatViewProps) {
     reportFailure: false,
   });
   const startThreadTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const createTeamWorkflow = useAtomCommand(teamEnvironment.create, { reportFailure: false });
   const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
@@ -1252,6 +1254,7 @@ function ChatViewContent(props: ChatViewProps) {
     Record<string, LocalThreadErrorEntry>
   >({});
   const [isConnecting, _setIsConnecting] = useState(false);
+  const [executionMode, setExecutionMode] = useState<"single-agent" | "team">("single-agent");
   const [isRevertingCheckpoint, setIsRevertingCheckpoint] = useState(false);
   const [maximizedRightPanelThreadKey, setMaximizedRightPanelThreadKey] = useState<string | null>(
     null,
@@ -4775,6 +4778,55 @@ function ChatViewContent(props: ChatViewProps) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        if (executionMode === "team") {
+          const teamId = `team_${randomHex(12)}`;
+          const createdAt = new Date().toISOString();
+          const profile = (role: "lead" | "executor" | "reviewer") => ({
+            id: `agent_${role}_${randomHex(8)}`,
+            name: role === "lead" ? "Lead" : role === "executor" ? "Executor" : "Reviewer",
+            role,
+            modelSelection: ctxSelectedModelSelection,
+            runtimeMode: role === "executor" ? runtimeMode : ("approval-required" as const),
+            interactionMode: role === "lead" ? ("plan" as const) : interactionMode,
+            toolPolicy: role === "executor" ? ("workspace-write" as const) : ("read-only" as const),
+            instructions: "",
+          });
+          const teamResult = await createTeamWorkflow({
+            environmentId,
+            input: {
+              workflow: {
+                id: teamId as never,
+                threadId: threadIdForSend,
+                title: trimmed.slice(0, 96) || "Team workflow",
+                status: "planning",
+                leadProfile: profile("lead"),
+                executorProfile: profile("executor"),
+                reviewerProfile: profile("reviewer"),
+                maxRepairAttempts: 2,
+                createdAt,
+                updatedAt: createdAt,
+                completedAt: null,
+              },
+              plan: {
+                id: `artifact_${randomHex(12)}` as never,
+                workflowId: teamId as never,
+                workItemId: null,
+                runId: null,
+                kind: "user-goal",
+                version: 0,
+                mediaType: "text/markdown",
+                payload: trimmed,
+                createdAt,
+              },
+            },
+          });
+          if (teamResult._tag === "Failure") {
+            setThreadError(
+              threadIdForSend,
+              "The parent turn started, but Team orchestration could not start.",
+            );
+          }
+        }
       }
     }
 
@@ -5809,6 +5861,7 @@ function ChatViewContent(props: ChatViewProps) {
                             planSidebarOpen={planSidebarOpen}
                             runtimeMode={runtimeMode}
                             interactionMode={interactionMode}
+                            executionMode={executionMode}
                             lockedProvider={lockedProvider}
                             providerStatuses={providerStatuses as ServerProvider[]}
                             activeProjectDefaultModelSelection={
@@ -5826,6 +5879,7 @@ function ChatViewContent(props: ChatViewProps) {
                             composerTerminalContextsRef={composerTerminalContextsRef}
                             composerElementContextsRef={composerElementContextsRef}
                             onSend={onSend}
+                            onExecutionModeChange={setExecutionMode}
                             onInterrupt={onInterrupt}
                             onImplementPlanInNewThread={onImplementPlanInNewThread}
                             onRespondToApproval={onRespondToApproval}

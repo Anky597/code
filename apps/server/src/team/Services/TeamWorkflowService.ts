@@ -1,6 +1,7 @@
 import type {
   TeamArtifact,
   TeamRun,
+  TeamRunDetail,
   TeamWorkItem,
   TeamWorkflow,
   TeamWorkflowSnapshot,
@@ -14,6 +15,13 @@ export interface TeamWorkflowServiceShape {
   readonly getSnapshot: (
     threadId: ThreadId,
   ) => Effect.Effect<TeamWorkflowSnapshot | null, ProjectionRepositoryError>;
+  readonly getRunById: (
+    threadId: ThreadId,
+    runId: TeamRun["id"],
+  ) => Effect.Effect<TeamRun | null, ProjectionRepositoryError>;
+  readonly listRunTranscript: (
+    runId: TeamRun["id"],
+  ) => Effect.Effect<TeamRunDetail["transcript"], ProjectionRepositoryError>;
   readonly create: (
     workflow: TeamWorkflow,
     plan: TeamArtifact,
